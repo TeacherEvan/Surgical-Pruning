@@ -200,9 +200,20 @@ export const PruneManifest = z.object({
   target_path: FilePath,
   git_commit: GitCommit,
   selected_files: z.array(SelectedFile),
-  protected_skipped: z.array(z.string()),
+  // Optional in practice: a planner that skipped nothing omits the key.
+  protected_skipped: z.array(z.string()).default([]),
   estimated_reclamation: EstimatedReclamation,
-  safety: SafetyFlags,
+  // Fail-safe: a manifest that does not say otherwise is a DRY RUN.
+  safety: SafetyFlags.default({
+    dry_run: true,
+    stash_created: false,
+    rollback_script: "",
+  }),
+  // Optional tamper-gate declarations written by the planner. They must
+  // survive parsing — zod strips unknown keys, which would silently disable
+  // the checksum comparison in the executor.
+  manifest_sha256: z.string().optional(),
+  delete_set_sha256: z.string().optional(),
 });
 
 export type PruneManifest = z.infer<typeof PruneManifest>;

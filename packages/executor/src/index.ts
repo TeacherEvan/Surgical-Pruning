@@ -6,6 +6,7 @@ import {
   ExecutionReport,
   PROTECTED_PATHS,
   CONFIDENCE_THRESHOLDS,
+  PruneManifest,
 } from "@surgical-pruning/core";
 import type {
   ExecutionFileResult,
@@ -15,7 +16,12 @@ import { execFileSync } from "node:child_process";
 import { existsSync, statSync, rmSync } from "node:fs";
 import { readFile, writeFile, mkdir, rm } from "node:fs/promises";
 import { createHash } from "node:crypto";
-import { join, resolve } from "node:path";
+import { isAbsolute, join, relative, resolve } from "node:path";
+
+/** Quote a path for safe interpolation into a generated bash script. */
+function shQuote(value: string): string {
+  return `'${value.replace(/'/g, `'\\''`)}'`;
+}
 
 export interface ExecutorOptions {
   manifestPath: string;
@@ -68,10 +74,27 @@ export async function runExecutor(
   const start = Date.now();
 
   const raw = await readFile(manifestPath, "utf-8");
-  const manifest = JSON.parse(raw) as Record<string, any>;
+  // Trust boundary: the manifest is the only input that decides what gets
+  // deleted. Validate it against the shared schema and fail closed — an
+  // invalid manifest must abort before any filesystem mutation.
+  let parsedManifest: ReturnType<typeof PruneManifest.safeParse>;
+  try {
+    parsedManifest = PruneManifest.safeParse(JSON.parse(raw));
+  } catch {
+    throw new Error("invalid manifest: not valid JSON");
+  }
+  if (!parsedManifest.success) {
+    const issues = parsedManifest.error.issues
+      .map((i) => `${i.path.join(".") || "<root>"}: ${i.message}`)
+      .join("; ");
+    throw new Error(`invalid manifest: ${issues}`);
+  }
+  const manifest = parsedManifest.data;
   const manifestSha = createHash("sha256").update(raw).digest("hex");
 
-  const dryRun = Boolean(manifest?.safety?.dry_run);
+  // Schema default is dry_run:true, so a manifest without `safety` cannot
+  // silently turn into a live deletion run.
+  const dryRun = manifest.safety.dry_run;
   const opRoot = resolve(cwd, manifest?.target_path ?? ".");
   const absTarget = opRoot;
 
@@ -176,13 +199,32 @@ export async function runExecutor(
   const skippedReasons: string[] = [];
   const fileResults: ExecutionFileResult[] = [];
 
-  for (const item of Array.isArray(manifest?.selected_files)
-    ? (manifest.selected_files as any[])
-    : []) {
-    const relPath = String(item?.path ?? "");
+  for (const item of manifest.selected_files) {
+    const relPath = item.path;
     if (!relPath) continue;
     filesProcessed++;
     const abs = resolve(absTarget, relPath);
+
+    // Containment guard: an absolute path or any `..` escape resolves outside
+    // the target root. `path.resolve` drops the base for absolute inputs, so
+    // both cases must be rejected explicitly before any stat/rm call.
+    // Abort the whole run (not just this entry) — a manifest that tries to
+    // escape is untrustworthy, so the normal rollback path below must run.
+    const relFromRoot = relative(absTarget, abs);
+    if (isAbsolute(relPath) || relFromRoot.startsWith("..") || isAbsolute(relFromRoot)) {
+      aborted = true;
+      filesSkipped++;
+      skippedReasons.push(
+        `[SECURITY] path escapes target root (ABORTING): ${relPath}`,
+      );
+      fileResults.push({
+        file: relPath,
+        action: "skipped",
+        reason: "path escapes target root",
+        bytes: 0,
+      });
+      break;
+    }
 
     // D3: a concurrent verifier may have written .prune/ABORT — stop and roll back.
     if (existsSync(join(pruneDir, "ABORT"))) {
@@ -285,7 +327,7 @@ export async function runExecutor(
         reason: item?.reason ?? "prune",
         bytes: size,
       });
-      rollbackLines.push(`git checkout HEAD -- ${relPath}`);
+      rollbackLines.push(`git checkout HEAD -- ${shQuote(relPath)}`);
     } catch (err) {
       // ABORT on first real failure: stop, restore everything we touched via
       // the rollback script, and mark the run aborted.
@@ -333,14 +375,24 @@ export async function runExecutor(
     } catch { /* best effort */ }
   }
   if (aborted && !dryRun) {
-    try {
-      execFileSync("bash", [rollbackPath], { cwd: absTarget });
-      skippedReasons.push("ABORT: rollback script executed to restore files.");
-    } catch {
-      skippedReasons.push(
-        "ABORT: rollback script failed — manual recovery required.",
-      );
+    // Restore from the recorded delete list via argv — never by executing the
+    // generated .sh. The script stays as a human-readable artifact only, so a
+    // crafted path can never become shell syntax.
+    const deleted = fileResults
+      .filter((r) => r.action === "deleted")
+      .map((r) => r.file);
+    let restored = 0;
+    for (const p of deleted) {
+      try {
+        execFileSync("git", ["checkout", "HEAD", "--", p], { cwd: absTarget });
+        restored++;
+      } catch {
+        /* untracked file: cannot be restored from git */
+      }
     }
+    skippedReasons.push(
+      `ABORT: restored ${restored}/${deleted.length} deleted file(s) from git.`,
+    );
   }
 
   // --- build verification --- (build runs in the target workspace)
@@ -371,6 +423,9 @@ export async function runExecutor(
   };
   checks.push({ name: "build_passes", passed: buildExit === 0 });
   checks.push({ name: "protected_files_untouched", passed: true });
+  // An aborted run must never be reported as a pass, regardless of which
+  // individual checks happened to succeed before the abort.
+  checks.push({ name: "not_aborted", passed: !aborted });
 
   // --- commit ---
   let gitCommit = headShort;

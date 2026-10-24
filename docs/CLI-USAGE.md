@@ -47,6 +47,7 @@ surgical-pruning ./my-project --prompt "Clean up unused exports" --execute
 ## Safety model
 
 - Dry-run is the default. Nothing is deleted unless you pass `--execute`.
-- Every deletion run writes a `rollback-<timestamp>.sh` into `.prune/`.
+- Every deletion run writes a `rollback-<timestamp>.sh` into `.prune/`. It is a **human-readable artifact**: on abort the executor restores files with `git checkout HEAD -- <path>` via argv, never by executing that script, so a crafted path cannot become shell syntax.
+- The manifest is validated against `PruneManifest` before any filesystem mutation, and any path that is absolute or escapes the target root aborts the run.
 - Protected paths and low-confidence files are skipped automatically.
 - Deletions are gated on `git_commit` matching `HEAD` — a stale plan will not apply.
