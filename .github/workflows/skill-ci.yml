@@ -1,0 +1,25 @@
+name: skill-conform
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  validate:
+    name: Skill authoring conformance
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      # Dependency-free on purpose: a missing pyyaml must never mask a
+      # conformance failure. The monorepo's own suites live in ci.yml.
+      - name: Conformance gate (family standard)
+        run: python3 scripts/conform.py
