@@ -112,10 +112,6 @@ importers:
         version: 1.6.1(@types/node@20.19.43)
 
   packages/debriefer:
-    dependencies:
-      '@surgical-pruning/core':
-        specifier: workspace:*
-        version: link:../core
     devDependencies:
       '@types/node':
         specifier: ^20.10.0

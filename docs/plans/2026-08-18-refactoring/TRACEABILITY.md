@@ -20,7 +20,7 @@ the test that proves it, and the **empirical evidence from a live gate re-run on
 | OBJ-008 | R5    | AC-007 | `packages/core` typecheck/build                                | `utils.ts` split into `git.ts`/`scan.ts`/`tree.ts`/`effects.ts` + `index.ts`. `pnpm run build` 11/11 green.                     |
 | OBJ-009 | R6    | AC-008 | `packages/integration/tests/integration.test.ts` + hollow grep | `grep -rn "expect(true).toBe(true)" packages` → **0 hits** (re-verified 2026-08-19). Integration dry-run passes.                |
 | OBJ-010 | R5/R6 | AC-008 | `packages/planner/tests/planner.test.ts`                       | HTML self-contained; deterministic filename; `PRUNE_MANIFEST.json` persisted. 3 tests green.                                    |
-| OBJ-011 | R7    | AC-009 | `IMPLEMENTATION_PLAN.md` diff + archive                        | Stale debrief archived at `docs/.archive/2026-08-18-audit/`; deliverables updated (11 ✅, 1 ⏳ npm release).                    |
+| OBJ-011 | R7    | AC-009 | `IMPLEMENTATION_PLAN.md` diff + archive                        | Stale debrief was archived at `docs/.archive/2026-08-18-audit/` and later pruned as obsolete history; deliverables updated (11 ✅, 1 ⏳ npm release).                    |
 | OBJ-012 | N2    | AC-010 | full gate run (this pass)                                      | `lint && typecheck && test && build` all exit 0 on the live tree.                                                               |
 
 ## Live Gate Evidence (re-run 2026-08-19, on dirty working tree)
@@ -53,7 +53,7 @@ pnpm run build     → 11/11 packages build OK
   - `packages/core/src/scan.ts`: new root-cause perf fix (skip `node_modules`/`.git`/`dist`
     during walk to avoid multi-minute scans). Adds 1 new lint warning
     (`exclusionPatterns` param now partially unused post-filter). Gates still green.
-    Neither stream committed; awaits user decision (see debrief §14/§16).
+    Neither stream was committed at the time of this gate run; see git history for their resolution.
 
 ## Final Status
 
