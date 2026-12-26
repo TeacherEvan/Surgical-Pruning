@@ -8,6 +8,7 @@
 ## Review Axes
 
 ### 1. Correctness
+
 All four canonical gates green on the live tree. GAP_PLAN A1–G1 verified implemented (D3/Mermaid/blob diagrams, virtualized checklist, theme toggle, PRUNE postMessage, real `madge --circular`, SHA256 tamper gate, concurrent verifier watcher + ABORT, Before/After/Δ debrief, protected-file tagging, `tree_diagram` in HTML). No regression found.
 
 ### 2. Dead Code / Unused Dependencies (knip, exit 1)
@@ -27,12 +28,15 @@ All four canonical gates green on the live tree. GAP_PLAN A1–G1 verified imple
 **Also flagged (knip config hints, not errors):** `docs/**`, `.prune/**`, `**/.prune/**` in `knip.config.ts` ignore list — knip suggests removing; these are intentional (audit scratch + pruning artifacts).
 
 ### 3. Security (npm audit)
+
 8 vulnerabilities in `turbo@1.13.4` (transitive, root devDependency): **1 critical, 2 high, 4 moderate, 1 low**. Patched in `>=2.9.14`. Turbo is the build orchestrator; upgrading is a behavior change (requires changelog review + green suite before/after, lockfile diff review). Not a code defect — an environment/dependency finding.
 
 ### 4. Tests
+
 No hollow tests (`expect(true).toBe(true)` / `placeholder` grep = 0 hits). 16 test files, real assertions on function outputs and file artifacts. `packages/planner/tests/` includes targeted tests for A1/A8 features (graph-zoom, a8-aria-landmarks).
 
 ### 5. Architecture / Performance
+
 No N+1, no unbounded loops, no new coupling. Module boundaries intact; no circular deps (madge confirms).
 
 ---

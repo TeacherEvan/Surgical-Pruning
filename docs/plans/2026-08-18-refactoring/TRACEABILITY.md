@@ -25,7 +25,7 @@ the test that proves it, and the **empirical evidence from a live gate re-run on
 
 ## Live Gate Evidence (re-run 2026-08-19, on dirty working tree)
 
-```
+```text
 pnpm run lint      → 0 errors (warnings only: ~40 no-explicit-any / no-unused-vars)
 pnpm run typecheck → 20/20 packages pass (turbo)
 pnpm run test      → 21 tests across 11 packages PASS, 0 hollow

@@ -1,7 +1,7 @@
 ---
 name: surgical-pruning
 description: "Use when pruning dead code with a reviewable handoff."
-version: 1.0.0
+version: 1.1.0
 author: "TeacherEvan, Hermes Agent"
 license: MIT
 platforms: [linux, macos, windows]
