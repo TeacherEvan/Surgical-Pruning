@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   mkdtempSync,
+  mkdirSync,
   writeFileSync,
   rmSync,
   existsSync,
@@ -71,6 +72,30 @@ describe("reviewer/runReviewer", () => {
     expect(parsed.success).toBe(true);
     if (parsed.success) {
       expect(parsed.data.file_inventory.length).toBeGreaterThan(0);
+    }
+  });
+
+  it("scans a relative targetPath without double-resolving it", async () => {
+    const parentDir = mkdtempSync(join(tmpdir(), "sp-rev-rel-"));
+    const subDir = join(parentDir, "subproj");
+    mkdirSync(subDir, { recursive: true });
+    writeFileSync(join(subDir, "mod.ts"), "export const y = 2;\n");
+    execSync(
+      "git init -q && git config user.email t@t && git config user.name t && git add -A && git commit -qm init",
+      { cwd: subDir },
+    );
+    try {
+      const handoff = await runReviewer({
+        targetPath: "subproj",
+        userPrompt: "prune",
+        cwd: parentDir,
+      });
+      expect(handoff.file_inventory.length).toBeGreaterThan(0);
+      expect(existsSync(join(subDir, ".prune", "handoff-reviewer.json"))).toBe(
+        true,
+      );
+    } finally {
+      rmSync(parentDir, { recursive: true, force: true });
     }
   });
 

@@ -90,7 +90,7 @@ export async function runReviewer(
   // tagged is_protected so the planner can group them as "Protected".
   const { files, folders } = await scanDirectory({
     cwd: sink,
-    targetPath,
+    targetPath: ".",
     walkSkip: SCAN_WALK_SKIP,
   });
 

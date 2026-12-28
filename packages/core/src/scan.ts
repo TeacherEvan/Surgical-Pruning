@@ -37,7 +37,12 @@ export async function scanDirectory(options: ScanOptions): Promise<{
   const rawFiles = await glob(pattern, {
     cwd: absTarget,
     absolute: true,
-    ignore: [...walkSkip, "**/node_modules/**", "**/.git/**"],
+    ignore: [
+      ...walkSkip.map((seg) => `**/${seg}/**`),
+      ...walkSkip,
+      "**/node_modules/**",
+      "**/.git/**",
+    ],
     onlyFiles: true,
     dot: true,
   });
@@ -55,11 +60,15 @@ export async function scanDirectory(options: ScanOptions): Promise<{
   );
 
   const files: FileInventoryItem[] = [];
+  const fileMeta = new Map<
+    FileInventoryItem,
+    { filePath: string; content: string; folderKey: string }
+  >();
   const folderMap = new Map<string, FolderSummary>();
 
   for (const file of allFiles) {
     try {
-      const item = await analyzeFile(file, cwd, absTarget);
+      const { item, content } = await analyzeFile(file, cwd, absTarget);
       if (isProtectedFile(item.path)) {
         item.is_protected = true;
       }
@@ -67,6 +76,7 @@ export async function scanDirectory(options: ScanOptions): Promise<{
 
       const relDir = relative(absTarget, resolve(file, ".."));
       const folderKey = relDir || ".";
+      fileMeta.set(item, { filePath: file, content, folderKey });
 
       if (!folderMap.has(folderKey)) {
         folderMap.set(folderKey, {
@@ -91,8 +101,6 @@ export async function scanDirectory(options: ScanOptions): Promise<{
         folder.oldest_doc = item.last_modified;
       if (item.last_modified > folder.newest_doc)
         folder.newest_doc = item.last_modified;
-      if (item.dead_code_signals.confidence >= 0.7)
-        folder.dead_code_candidates++;
       if (item.is_protected) folder.protected_files++;
     } catch (err) {
       console.warn(`Failed to analyze ${file}:`, err);
@@ -102,16 +110,29 @@ export async function scanDirectory(options: ScanOptions): Promise<{
   // Second pass: populate imported_by from the collected imports.
   buildImportedBy(files);
 
-  // Third pass: mark unreachable files. A file is unreachable when it is not
-  // an entry point, not a test, not a config, and nothing imports it
-  // (imported_by is empty). Entry points / tests / configs are always
-  // considered reachable even if nothing references them directly.
+  // Third pass: compute dead-code signals AFTER imported_by is populated,
+  // mark unreachable files, and tally folder dead_code_candidates from the
+  // finalized confidence score.
   for (const f of files) {
+    const meta = fileMeta.get(f);
+    if (meta) {
+      f.dead_code_signals = await detectDeadCodeSignals(
+        meta.filePath,
+        meta.content,
+        f.language,
+        f.dependency_graph,
+        cwd,
+      );
+    }
     const dg = f.dependency_graph;
     const isReachableAnchor =
       dg.is_entry_point || dg.is_test || dg.is_config;
     if (!isReachableAnchor && dg.imported_by.length === 0) {
       f.dead_code_signals.unreachable = true;
+    }
+    if (meta && f.dead_code_signals.confidence >= 0.7) {
+      const folder = folderMap.get(meta.folderKey);
+      if (folder) folder.dead_code_candidates++;
     }
   }
 
@@ -122,7 +143,7 @@ async function analyzeFile(
   filePath: string,
   cwd: string,
   targetRoot: string,
-): Promise<FileInventoryItem> {
+): Promise<{ item: FileInventoryItem; content: string }> {
   const stats = await stat(filePath);
   const relPath = relative(targetRoot, filePath);
   const language = detectLanguage(filePath);
@@ -138,24 +159,25 @@ async function analyzeFile(
     cwd,
     targetRoot,
   );
-  const deadCodeSignals = await detectDeadCodeSignals(
-    filePath,
-    content,
-    language,
-    dependencyGraph,
-    cwd,
-  );
 
   return {
-    path: relPath,
-    size_bytes: stats.size,
-    lines,
-    language,
-    last_modified: stats.mtime.toISOString(),
-    git_history: gitHistory,
-    dependency_graph: dependencyGraph,
-    dead_code_signals: deadCodeSignals,
-    is_protected: false,
+    item: {
+      path: relPath,
+      size_bytes: stats.size,
+      lines,
+      language,
+      last_modified: stats.mtime.toISOString(),
+      git_history: gitHistory,
+      dependency_graph: dependencyGraph,
+      dead_code_signals: {
+        unused_exports: [],
+        unreachable: false,
+        zero_references: true,
+        confidence: 0,
+      },
+      is_protected: false,
+    },
+    content,
   };
 }
 
@@ -295,12 +317,20 @@ async function analyzeDependencies(
 function buildImportedBy(files: FileInventoryItem[]): void {
   const byResolved = new Map<string, FileInventoryItem>();
   for (const f of files) {
-    byResolved.set(normalizeModuleName(f.path), f);
+    const norm = normalizeModuleName(f.path.replace(/\\/g, "/"));
+    byResolved.set(norm, f);
+    if (norm.endsWith("/index")) {
+      const dir = norm.slice(0, -"/index".length);
+      if (dir && !byResolved.has(dir)) {
+        byResolved.set(dir, f);
+      }
+    }
   }
 
   for (const f of files) {
-    const dir = f.path.includes("/")
-      ? f.path.slice(0, f.path.lastIndexOf("/"))
+    const fPath = f.path.replace(/\\/g, "/");
+    const dir = fPath.includes("/")
+      ? fPath.slice(0, fPath.lastIndexOf("/"))
       : "";
     for (const raw of f.dependency_graph.imports) {
       if (!raw.startsWith("internal:")) continue;

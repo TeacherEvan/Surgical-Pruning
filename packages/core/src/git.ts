@@ -14,11 +14,8 @@ export async function getGitBranch(cwd: string): Promise<string> {
 }
 
 export async function getGitCommit(cwd: string, short = true): Promise<string> {
-  const { stdout } = await execa(
-    "git",
-    ["rev-parse", short ? "--short" : "", "HEAD"],
-    { cwd },
-  );
+  const args = short ? ["rev-parse", "--short", "HEAD"] : ["rev-parse", "HEAD"];
+  const { stdout } = await execa("git", args, { cwd });
   return stdout.trim();
 }
 
