@@ -2,8 +2,7 @@
 // Consumes an AuditReport + Researcher handoff and emits >=5 Suggestions
 // matching the core Zod ResearcherV2Output schema.
 
-import { ResearcherV2Output } from "@surgical-pruning/core";
-import { webSearch, cite } from "@surgical-pruning/core";
+import { ResearcherV2Output, cite } from "@surgical-pruning/core";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -59,21 +58,55 @@ export async function runResearcherV2(
   };
 
   for (const smell of smells) {
-    suggestions.push({
-      id: id(),
-      priority: "HIGH",
-      category: "architecture",
-      title: `Split god module ${smell?.file}`,
-      finding: `File has ${smell?.metric} lines and is flagged as a god_module (severity ${smell?.severity}).`,
-      action:
-        "Extract responsibilities into smaller modules; add barrel exports to preserve public API.",
-      source: await sourceFor(
-        `god object refactoring ${smell?.file ?? "module"}`,
-        "https://martinfowler.com/bliki/GodObject.html",
-      ),
-      effort: "M",
-      impact: "Improved maintainability and reviewability.",
-    });
+    if (smell?.type === "feature_envy") {
+      suggestions.push({
+        id: id(),
+        priority: "HIGH",
+        category: "architecture",
+        title: `Reduce cross-directory coupling in ${smell?.file}`,
+        finding: `File imports from ${smell?.metric} sibling directories and is flagged as feature_envy (severity ${smell?.severity}).`,
+        action:
+          "Move shared logic closer to its callers or introduce a narrow facade module.",
+        source: await sourceFor(
+          `feature envy refactoring ${smell?.file ?? "module"}`,
+          "https://refactoring.guru/smells/feature-envy",
+        ),
+        effort: "M",
+        impact: "Reduced coupling and cleaner module boundaries.",
+      });
+    } else if (smell?.type === "shotgun_surgery") {
+      suggestions.push({
+        id: id(),
+        priority: "HIGH",
+        category: "architecture",
+        title: `Stabilize high-fan-in directory ${smell?.file}`,
+        finding: `Directory has ${smell?.metric} external importers and is flagged as shotgun_surgery (severity ${smell?.severity}).`,
+        action:
+          "Consolidate frequently changed contracts behind a stable interface or barrel export.",
+        source: await sourceFor(
+          `shotgun surgery refactoring ${smell?.file ?? "module"}`,
+          "https://refactoring.guru/smells/shotgun-surgery",
+        ),
+        effort: "M",
+        impact: "Fewer cascading edits across dependent modules.",
+      });
+    } else {
+      suggestions.push({
+        id: id(),
+        priority: "HIGH",
+        category: "architecture",
+        title: `Split god module ${smell?.file}`,
+        finding: `File has ${smell?.metric} lines and is flagged as a god_module (severity ${smell?.severity}).`,
+        action:
+          "Extract responsibilities into smaller modules; add barrel exports to preserve public API.",
+        source: await sourceFor(
+          `god object refactoring ${smell?.file ?? "module"}`,
+          "https://martinfowler.com/bliki/GodObject.html",
+        ),
+        effort: "M",
+        impact: "Improved maintainability and reviewability.",
+      });
+    }
   }
 
   if (orphans.length > 0) {

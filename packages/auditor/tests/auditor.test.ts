@@ -201,4 +201,20 @@ describe("runAuditor (Agent 6)", () => {
     // A 500-line-or-under file must NOT be flagged god_module.
     expect(r.architectural_smells.find((s) => s.file === "src/core/router.ts")?.type).not.toBe("god_module");
   });
+
+  it("falls back to a schema-valid git_commit when reviewer metadata lacks one", async () => {
+    const handoffPath = join(tmp, "handoff-reviewer.json");
+    await writeFile(
+      handoffPath,
+      JSON.stringify({ metadata: { target_path: tmp }, file_inventory: [] }),
+      "utf-8",
+    );
+    const r = await runAuditor({
+      targetPath: tmp,
+      reviewerHandoffPath: handoffPath,
+      cwd: tmp,
+    });
+    expect(r.git_commit).toBe("0000000");
+    expect(() => AuditReport.parse(r)).not.toThrow();
+  });
 });

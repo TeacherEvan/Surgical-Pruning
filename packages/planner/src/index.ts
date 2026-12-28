@@ -598,8 +598,8 @@ function renderHtml(plan: PlanData, treeDiagram: string): string {
   </header>
 
   <div class="panel" role="main">
-    <div class="toolbar">
-      <div class="chips" role="tablist" aria-label="Filter by group" role="navigation">${chips}</div>
+    <div class="toolbar" role="navigation" aria-label="Pruning controls">
+      <div class="chips" role="tablist" aria-label="Filter by group">${chips}</div>
       <div class="spacer"></div>
       <button class="theme-toggle" id="themeBtn" aria-label="Toggle theme">🌿 Nature</button>
       <button class="action btn-export" id="exportBtn">EXPORT PLAN</button>
@@ -740,12 +740,16 @@ function renderHtml(plan: PlanData, treeDiagram: string): string {
       if (e.target.checked) n.classList.add("selected");
       else n.classList.remove("selected");
     });
+    var idx = Number(row.getAttribute("data-index"));
+    if (!Number.isNaN(idx) && PLAN.rows[idx]) {
+      PLAN.rows[idx].action = e.target.checked ? "delete" : "keep";
+    }
   });
 
   function cssEscape(s){ return s.replace(/["\\\\]/g, "\\$&"); }
 
   // Filter chips
-  var chips = document.querySelectorAll(".chip");
+  var chips = document.querySelectorAll(".chips .chip");
   for (var c = 0; c < chips.length; c++) {
     chips[c].addEventListener("click", function () {
       var g = this.getAttribute("data-group");
@@ -784,7 +788,7 @@ function renderHtml(plan: PlanData, treeDiagram: string): string {
     themeBtn.textContent = themeLabels[themes[ti]];
     try { localStorage.setItem("sp-theme", themes[ti]); } catch (e) {}
   });
-  try { var saved = localStorage.getItem("sp-theme"); if (saved) { ti = themes.indexOf(saved); document.body.setAttribute("data-theme", saved); themeBtn.textContent = themeLabels[saved]; } } catch (e) {}
+  try { var saved = localStorage.getItem("sp-theme"); if (saved && themes.indexOf(saved) !== -1) { ti = themes.indexOf(saved); document.body.setAttribute("data-theme", saved); themeBtn.textContent = themeLabels[saved]; } } catch (e) {}
 
   function buildManifest(dryRun) {
     var selected = [];

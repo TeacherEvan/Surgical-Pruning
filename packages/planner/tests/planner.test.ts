@@ -248,4 +248,18 @@ describe("runPlanner", () => {
       (/transform=["\']scale\(/i.test(html) && html.includes("data-diagpane")); // scale in SVG for diagrams
     expect(hasZoomControl).toBe(true);
   });
+
+  it("avoids duplicate role attributes, scopes filter chip selector, and persists checkbox edits", async () => {
+    const reviewerHandoff = makeReviewerHandoff();
+    const researcherHandoff = makeResearcherHandoff();
+    const out = await runPlanner({
+      reviewerHandoff,
+      researcherHandoff,
+      cwd: tmp,
+    });
+    const html = await readFile(out, "utf8");
+    expect(html).not.toMatch(/<[^>]*\brole="[^"]*"[^>]*\brole="/);
+    expect(html).toContain('document.querySelectorAll(".chips .chip")');
+    expect(html).toContain('PLAN.rows[idx].action = e.target.checked ? "delete" : "keep"');
+  });
 });

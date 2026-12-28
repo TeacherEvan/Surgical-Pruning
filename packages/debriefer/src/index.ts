@@ -67,8 +67,8 @@ export async function runDebriefer(options: DebrieferOptions): Promise<string> {
   let baseLoc = 0;
   let baseBytes = 0;
   for (const f of inventory) {
-    baseLoc += Number(f?.loc ?? 0);
-    baseBytes += Number(f?.bytes ?? 0);
+    baseLoc += Number(f?.lines ?? f?.loc ?? 0);
+    baseBytes += Number(f?.size_bytes ?? f?.bytes ?? 0);
   }
   // If the inventory is empty (e.g. reviewer handoff missing), fall back to
   // the folder_summary aggregate.
@@ -79,7 +79,6 @@ export async function runDebriefer(options: DebrieferOptions): Promise<string> {
     }
   }
   const afterFiles = Math.max(0, baseFiles - filesDeleted);
-  const afterLoc = Math.max(0, baseLoc); // LOC removed is unknown without pre/post snapshot; report reclaimed bytes
   const afterBytes = Math.max(0, baseBytes - bytesReclaimed);
 
   const deletedRows: DebriefFileRow[] = Array.isArray(
@@ -180,7 +179,9 @@ export async function runDebriefer(options: DebrieferOptions): Promise<string> {
   lines.push("");
   const protectedSkipped = Array.isArray(exec?.protected_skipped)
     ? (exec?.protected_skipped as string[])
-    : [];
+    : skippedReasons
+        .map((r) => r.match(/^protected path skipped:\s*(.+)$/i)?.[1])
+        .filter((p): p is string => Boolean(p));
   lines.push(
     protectedSkipped.length > 0
       ? protectedSkipped.map((p) => `- \`${p}\``).join("\n")

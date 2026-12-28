@@ -163,4 +163,58 @@ describe("runDebriefer (Agent 5)", () => {
       expect(protectedIdx).toBeLessThan(flaggedSectionStart);
     }
   });
+
+  it("reads canonical size_bytes/lines fields and extracts protected paths from executor skip reasons", async () => {
+    const execPath = join(tmp, "exec-report.json");
+    const revPath = join(tmp, "handoff-reviewer.json");
+
+    await writeFile(
+      execPath,
+      JSON.stringify({
+        files_processed: 2,
+        files_deleted: 1,
+        files_skipped: 1,
+        skipped_reasons: ["protected path skipped: secrets/creds.json"],
+        bytes_reclaimed: 1024,
+        dry_run: false,
+        build_verification: { command: "echo", exit_code: 0, duration_ms: 1 },
+        checkpoint_stash: "",
+        rollback_script: "/tmp/demo/.prune/rb.sh",
+        verification: { passed: true, checks: [] },
+      }),
+      "utf-8",
+    );
+
+    await writeFile(
+      revPath,
+      JSON.stringify({
+        metadata: { target_path: "/tmp/demo", git_commit: "abc1234" },
+        tree_diagram: "",
+        file_inventory: [
+          { path: "a.ts", lines: 50, size_bytes: 2048, is_protected: false },
+          { path: "secrets/creds.json", lines: 10, size_bytes: 512, is_protected: true },
+        ],
+        folder_summary: [],
+        effected_systems: [],
+        constraints: {
+          exclusion_patterns_applied: [],
+          languages_detected: [],
+          frameworks_detected: [],
+          package_managers: [],
+          monorepo: false,
+        },
+      }),
+      "utf-8",
+    );
+
+    const md = await runDebriefer({
+      executionReportPath: execPath,
+      reviewerHandoffPath: revPath,
+      cwd: tmp,
+    });
+
+    expect(md).toContain("| Total bytes | 2.50 KB | 1.50 KB | -1.00 KB |");
+    const protectedSection = md.slice(md.indexOf("## Protected Skipped"));
+    expect(protectedSection).toContain("`secrets/creds.json`");
+  });
 });

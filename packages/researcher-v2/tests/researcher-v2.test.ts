@@ -56,6 +56,18 @@ describe("runResearcherV2 (Agent 7)", () => {
           severity: "medium",
           metric: 900,
         },
+        {
+          file: "src/router.ts",
+          type: "feature_envy",
+          severity: "medium",
+          metric: 4,
+        },
+        {
+          file: "src/shared/",
+          type: "shotgun_surgery",
+          severity: "high",
+          metric: 11,
+        },
       ],
       coverage_delta: {
         lines_removed: 0,
@@ -109,6 +121,18 @@ describe("runResearcherV2 (Agent 7)", () => {
     expect(new Set(ids).size).toBe(ids.length); // unique
 
     expect(() => ResearcherV2Output.parse(r)).not.toThrow();
+    const envy = r.suggestions.find((s) => s.title.includes("src/router.ts"));
+    expect(envy).toBeDefined();
+    expect(envy!.title.toLowerCase()).not.toContain("god module");
+    expect(envy!.finding).toContain("feature_envy");
+    expect(envy!.finding).not.toContain("lines");
+
+    const shotgun = r.suggestions.find((s) => s.title.includes("src/shared/"));
+    expect(shotgun).toBeDefined();
+    expect(shotgun!.title.toLowerCase()).not.toContain("god module");
+    expect(shotgun!.finding).toContain("shotgun_surgery");
+    expect(shotgun!.finding).not.toContain("lines");
+
     await expect(
       stat(join(tmp, ".prune", "suggestions.json")),
     ).resolves.toBeDefined();

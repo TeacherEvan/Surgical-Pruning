@@ -99,10 +99,8 @@ export async function runAuditor(
 
   // --- Duplicate dependencies (pnpm dedupe --check) ---
   let duplicates: string[] = [];
-  const dedupeOut = runQuiet("pnpm", ["dedupe", "--check"], sink);
-  // pnpm exits non-zero when duplicates exist and prints them to stderr; the
-  // runQuiet wrapper only captures stdout, so also try parsing stderr via a
-  // direct exec for the check.
+  // pnpm exits non-zero when duplicates exist and prints them to stderr; use
+  // execFileSync so stderr is captured directly.
   try {
     const chk = execFileSync("pnpm", ["dedupe", "--check"], {
       cwd: sink,
@@ -129,7 +127,6 @@ export async function runAuditor(
   // --- Architectural smells ---
   const architecturalSmells: any[] = [];
   const GOD_MODULE_THRESHOLD = 500; // spec: >500 lines
-  const siblingImports = new Map<string, Set<string>>();
 
   for (const f of inventory) {
     const lines = Number(f?.lines) || 0;
@@ -239,9 +236,12 @@ export async function runAuditor(
     }
   }
 
+  const rawCommit = String(reviewer?.metadata?.git_commit ?? "");
+  const gitCommit = /^[a-f0-9]{7,40}$/.test(rawCommit) ? rawCommit : "0000000";
+
   const report = AuditReport.parse({
     timestamp: new Date().toISOString(),
-    git_commit: String(reviewer?.metadata?.git_commit ?? "unknown"),
+    git_commit: gitCommit,
     dependency_health: {
       orphans,
       circular,
