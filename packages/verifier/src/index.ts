@@ -37,6 +37,28 @@ export interface VerificationReport {
 /** Re-export the canonical guard so verifier's public API is unchanged. */
 export { isProtectedPath } from "@surgical-pruning/core";
 
+/** Deterministic JSON (sorted object keys) for content-addressed manifest digests. */
+function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+  if (value && typeof value === "object") {
+    const obj = value as Record<string, unknown>;
+    return `{${Object.keys(obj)
+      .sort()
+      .map((k) => `${JSON.stringify(k)}:${canonicalJson(obj[k])}`)
+      .join(",")}}`;
+  }
+  return JSON.stringify(value) ?? "null";
+}
+
+/** Manifest digest with `manifest_sha256` omitted (matches the executor). */
+export function canonicalManifestDigest(manifest: unknown): string {
+  const rest: Record<string, unknown> = {
+    ...((manifest as Record<string, unknown>) ?? {}),
+  };
+  delete rest.manifest_sha256;
+  return createHash("sha256").update(canonicalJson(rest)).digest("hex");
+}
+
 /** Parse a manifest JSON file; throw a clear Error when it is missing/invalid. */
 async function loadManifest(manifestPath: string): Promise<any> {
   let raw: string;
@@ -212,9 +234,7 @@ export async function runVerifier(
   // execution and verification.
   const preExec = await loadExecutionLog(options.executionLogPath);
   if (preExec.json?.manifest_sha256) {
-    const fresh = createHash("sha256")
-      .update(await readFile(options.manifestPath, "utf8"))
-      .digest("hex");
+    const fresh = canonicalManifestDigest(manifest);
     const ok = fresh === preExec.json.manifest_sha256;
     checks.push({
       name: "manifest_integrity",

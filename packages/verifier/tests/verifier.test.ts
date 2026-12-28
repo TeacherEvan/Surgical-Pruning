@@ -146,10 +146,9 @@ describe("GUARDIAN-VERIFIER (Agent 4B)", () => {
     };
     const manifestPath = join(tmp, "prune-manifest.json");
     await writeFile(manifestPath, JSON.stringify(manifest), "utf8");
+    const { canonicalManifestDigest } = await import("../src/index.js");
+    const manifestSha = canonicalManifestDigest(manifest);
     const { createHash } = await import("node:crypto");
-    const manifestSha = createHash("sha256")
-      .update(JSON.stringify(manifest))
-      .digest("hex");
     const deleteSetSha = createHash("sha256").update("old.ts").digest("hex");
     const execReport = {
       ...MINIMAL_EXEC_REPORT,

@@ -297,6 +297,38 @@ describe("runExecutor (Agent 4A)", () => {
     expect(report.verification.passed).toBe(false);
     await expect(stat(join(tmp, "dead.ts"))).resolves.toBeDefined();
     expect(report.skipped_reasons.some((r) => /tamper gate/i.test(r))).toBe(true);
+    // A tampered live manifest must not mutate git or run the build either.
+    expect(report.checkpoint_stash).toBe("");
+    expect(report.build_verification.command).toBe("(tamper-gate skip)");
+  });
+
+  it("D2: canonical manifest_sha256 declaration passes the tamper gate", async () => {
+    await writeFile(join(tmp, "dead.ts"), "export const x = 1;", "utf-8");
+    execSync("git add -A && git commit -qm init", { cwd: tmp });
+    const { canonicalManifestDigest } = await import("../src/index.js");
+    const manifest: Record<string, unknown> = {
+      timestamp: new Date().toISOString(),
+      target_path: tmp,
+      git_commit: execSync("git rev-parse --short HEAD", { cwd: tmp })
+        .toString()
+        .trim(),
+      selected_files: [
+        { path: "dead.ts", action: "delete", confidence: 0.99, reason: "unused" },
+      ],
+      protected_skipped: [],
+      estimated_reclamation: { bytes: 0, files: 0, ci_seconds: 0 },
+      safety: { dry_run: true, stash_created: false, rollback_script: "" },
+    };
+    manifest.manifest_sha256 = canonicalManifestDigest(manifest);
+    const manifestPath = join(tmp, "prune-manifest.json");
+    await writeFile(manifestPath, JSON.stringify(manifest), "utf-8");
+
+    const report = await runExecutor({ manifestPath, cwd: tmp });
+    const checksumCheck = report.verification.checks.find(
+      (c) => c.name === "manifest_checksum",
+    );
+    expect(checksumCheck).toBeDefined();
+    expect(checksumCheck!.passed).toBe(true);
   });
 
   it("records git_commit from target_path when launched from a different non-git cwd", async () => {

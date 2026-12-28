@@ -23,6 +23,31 @@ function shQuote(value: string): string {
   return `'${value.replace(/'/g, `'\\''`)}'`;
 }
 
+/** Deterministic JSON (sorted object keys) for content-addressed manifest digests. */
+function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+  if (value && typeof value === "object") {
+    const obj = value as Record<string, unknown>;
+    return `{${Object.keys(obj)
+      .sort()
+      .map((k) => `${JSON.stringify(k)}:${canonicalJson(obj[k])}`)
+      .join(",")}}`;
+  }
+  return JSON.stringify(value) ?? "null";
+}
+
+/**
+ * Digest a manifest over canonical JSON with `manifest_sha256` omitted so a
+ * producer can declare the digest without hashing the declaration itself.
+ */
+export function canonicalManifestDigest(manifest: unknown): string {
+  const rest: Record<string, unknown> = {
+    ...((manifest as Record<string, unknown>) ?? {}),
+  };
+  delete rest.manifest_sha256;
+  return createHash("sha256").update(canonicalJson(rest)).digest("hex");
+}
+
 export interface ExecutorOptions {
   manifestPath: string;
   cwd?: string;
@@ -76,7 +101,7 @@ export async function runExecutor(
     throw new Error(`invalid manifest: ${issues}`);
   }
   const manifest = parsedManifest.data;
-  const manifestSha = createHash("sha256").update(raw).digest("hex");
+  const manifestSha = canonicalManifestDigest(manifest);
 
   // Schema default is dry_run:true, so a manifest without `safety` cannot
   // silently turn into a live deletion run.
@@ -146,10 +171,12 @@ export async function runExecutor(
       },
       { name: "git_commit_match", passed: commitMatch },
     ];
+    // A tampered manifest must not cause any git/workspace side effects.
+    const tamperOk = manifestChecksumOk && deleteSetChecksumOk && commitMatch;
 
     // --- checkpoint stash ---
     let checkpointStash = "";
-    if (!dryRun) {
+    if (!dryRun && tamperOk) {
       try {
         const out = execFileSync(
           "git",
@@ -409,7 +436,7 @@ export async function runExecutor(
     }
     let buildExit = 0;
     const buildStart = Date.now();
-    if (buildCmd !== "(skipped)" && !dryRun && !aborted) {
+    if (buildCmd !== "(skipped)" && !dryRun && !aborted && tamperOk) {
       try {
         const [bin, ...args] =
           buildCmd === "pnpm build"
@@ -422,7 +449,13 @@ export async function runExecutor(
       }
     }
     const buildVerification: BuildVerification = {
-      command: dryRun ? "(dry-run skip)" : aborted ? "(aborted skip)" : buildCmd,
+      command: dryRun
+        ? "(dry-run skip)"
+        : aborted
+          ? "(aborted skip)"
+          : !tamperOk
+            ? "(tamper-gate skip)"
+            : buildCmd,
       exit_code: buildExit,
       duration_ms: Date.now() - buildStart,
     };
