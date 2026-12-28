@@ -139,4 +139,35 @@ describe("executor containment guard (P0)", () => {
     expect(report.files_deleted).toBe(0);
     expect(existsSync(join(tmp, "dead.ts"))).toBe(true);
   });
+
+  it("blocks nested directory-prefix and traversal-normalized protected paths", async () => {
+    await mkdir(join(tmp, "secrets"), { recursive: true });
+    await mkdir(join(tmp, ".ssh"), { recursive: true });
+    await mkdir(join(tmp, "tests"), { recursive: true });
+    await mkdir(join(tmp, "sub"), { recursive: true });
+    await writeFile(join(tmp, "secrets", "creds.json"), "{}", "utf-8");
+    await writeFile(join(tmp, ".ssh", "id_rsa"), "KEY", "utf-8");
+    await writeFile(join(tmp, "tests", "helper.ts"), "export {};", "utf-8");
+    await writeFile(join(tmp, ".env"), "SECRET=1", "utf-8");
+    execSync("git add -A && git commit -qm init", { cwd: tmp });
+
+    const report = await run(
+      manifestFor(
+        [
+          { path: "secrets/creds.json" },
+          { path: ".ssh/id_rsa" },
+          { path: "tests/helper.ts" },
+          { path: "sub/../.env" },
+        ],
+        false,
+      ),
+    );
+
+    expect(report.files_deleted).toBe(0);
+    expect(existsSync(join(tmp, "secrets", "creds.json"))).toBe(true);
+    expect(existsSync(join(tmp, ".ssh", "id_rsa"))).toBe(true);
+    expect(existsSync(join(tmp, "tests", "helper.ts"))).toBe(true);
+    expect(existsSync(join(tmp, ".env"))).toBe(true);
+    expect(report.skipped_reasons.filter((r) => /protected/i.test(r)).length).toBe(4);
+  });
 });

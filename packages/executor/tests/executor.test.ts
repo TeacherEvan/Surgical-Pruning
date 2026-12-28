@@ -271,4 +271,68 @@ describe("runExecutor (Agent 4A)", () => {
     expect(dsCheck).toBeDefined();
     expect(dsCheck!.passed).toBe(true);
   });
+
+  it("D2: live run with tampered manifest_sha256 refuses deletions and fails verification", async () => {
+    await writeFile(join(tmp, "dead.ts"), "export const x = 1;", "utf-8");
+    execSync("git add -A && git commit -qm init", { cwd: tmp });
+    const manifest = {
+      timestamp: new Date().toISOString(),
+      target_path: tmp,
+      git_commit: execSync("git rev-parse --short HEAD", { cwd: tmp })
+        .toString()
+        .trim(),
+      manifest_sha256: "0".repeat(64),
+      selected_files: [
+        { path: "dead.ts", action: "delete", confidence: 0.99, reason: "unused" },
+      ],
+      protected_skipped: [],
+      estimated_reclamation: { bytes: 0, files: 0, ci_seconds: 0 },
+      safety: { dry_run: false, stash_created: false, rollback_script: "" },
+    };
+    const manifestPath = join(tmp, "prune-manifest.json");
+    await writeFile(manifestPath, JSON.stringify(manifest), "utf-8");
+
+    const report = await runExecutor({ manifestPath, cwd: tmp });
+    expect(report.files_deleted).toBe(0);
+    expect(report.verification.passed).toBe(false);
+    await expect(stat(join(tmp, "dead.ts"))).resolves.toBeDefined();
+    expect(report.skipped_reasons.some((r) => /tamper gate/i.test(r))).toBe(true);
+  });
+
+  it("records git_commit from target_path when launched from a different non-git cwd", async () => {
+    const otherCwd = join(
+      tmpdir(),
+      `sp-other-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+    );
+    await mkdir(otherCwd, { recursive: true });
+    try {
+      await writeFile(join(tmp, "dead.ts"), "export const x = 1;", "utf-8");
+      execSync("git add -A && git commit -qm init", { cwd: tmp });
+      const manifest = {
+        timestamp: new Date().toISOString(),
+        target_path: tmp,
+        git_commit: execSync("git rev-parse --short HEAD", { cwd: tmp })
+          .toString()
+          .trim(),
+        selected_files: [
+          { path: "dead.ts", action: "delete", confidence: 0.99, reason: "unused" },
+        ],
+        protected_skipped: [],
+        estimated_reclamation: { bytes: 0, files: 0, ci_seconds: 0 },
+        safety: { dry_run: false, stash_created: false, rollback_script: "" },
+      };
+      const manifestPath = join(tmp, "prune-manifest.json");
+      await writeFile(manifestPath, JSON.stringify(manifest), "utf-8");
+
+      const report = await runExecutor({ manifestPath, cwd: otherCwd });
+      const expectedHead = execSync("git rev-parse --short HEAD", { cwd: tmp })
+        .toString()
+        .trim();
+      expect(report.files_deleted).toBe(1);
+      expect(report.git_commit).toBe(expectedHead);
+      expect(report.git_commit).not.toBe("0000000");
+    } finally {
+      await rm(otherCwd, { recursive: true, force: true });
+    }
+  });
 });

@@ -95,6 +95,8 @@ describe("core/isProtectedPath (deletion safety boundary)", () => {
   // used an anchored regex that let these through.
   it("blocks files nested under directory-prefix protected paths", () => {
     expect(isProtectedPath("secrets/creds.json")).toBe(true);
+    expect(isProtectedPath("sub/secrets")).toBe(true);
+    expect(isProtectedPath("./.git")).toBe(true);
     expect(isProtectedPath("tests/unit/foo.ts")).toBe(true);
     expect(isProtectedPath(".ssh/id_rsa")).toBe(true);
     expect(isProtectedPath("src/.venv/lib/x.py")).toBe(true);

@@ -410,10 +410,12 @@ export function isProtectedPath(target: string): boolean {
   const base = path.split("/").pop() ?? path;
   for (const pattern of PROTECTED_PATHS) {
     if (pattern.endsWith("/")) {
+      const dir = pattern.slice(0, -1);
       if (
-        path === pattern.slice(0, -1) ||
+        path === dir ||
         path.startsWith(pattern) ||
-        path.includes("/" + pattern)
+        path.includes("/" + pattern) ||
+        path.endsWith("/" + dir)
       ) {
         return true;
       }
