@@ -7,15 +7,15 @@ Each agent runs independently and returns a typed handoff consumed by the next.
 
 | Package                           | Agent                           | Entry function                                                                       |
 | --------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------ |
-| `@surgical-pruning/core`          | shared types, schemas, scanners | `scanDirectory`, `buildImportedBy`, `estimateEffectedSystems`, `generateTreeDiagram` |
+| `@surgical-pruning/core`          | shared types, schemas, scanners | `scanDirectory`, `estimateEffectedSystems`, `generateTreeDiagram`, `isProtectedPath` |
 | `@surgical-pruning/reviewer`      | PRUNE-REVIEWER (Agent 1)        | `runReviewer({ targetPath, userPrompt, cwd? })`                                      |
-| `@surgical-pruning/researcher`    | PRUNE-RESEARCHER (Agent 2)      | `runResearcher({ reviewerHandoff, userPrompt, cwd? })`                               |
+| `@surgical-pruning/researcher`    | PRUNE-RESEARCHER (Agent 2)      | `runResearcher({ targetPath, reviewerHandoff, userPrompt, cwd? })`                   |
 | `@surgical-pruning/planner`       | PRUNING-PLANNER (Agent 3)       | `runPlanner({ reviewerHandoff, researcherHandoff, cwd? })`                           |
 | `@surgical-pruning/executor`      | GUARDIAN-EXECUTOR (Agent 4A)    | `runExecutor({ manifestPath, cwd? })`                                                |
-| `@surgical-pruning/verifier`      | GUARDIAN-VERIFIER (Agent 4B)    | `runVerifier({ manifestPath, cwd? })`                                                |
-| `@surgical-pruning/debriefer`     | DEBRIEFER (Agent 5)             | `runDebriefer({ executionReport, cwd? })`                                            |
-| `@surgical-pruning/auditor`       | CODEBASE-AUDITOR (Agent 6)      | `runAuditor({ targetPath, cwd? })`                                                   |
-| `@surgical-pruning/researcher-v2` | RESEARCHER v2 (Agent 7)         | `runResearcherV2({ auditReport, cwd? })`                                             |
+| `@surgical-pruning/verifier`      | GUARDIAN-VERIFIER (Agent 4B)    | `runVerifier({ manifestPath, executionLogPath, cwd? })`                              |
+| `@surgical-pruning/debriefer`     | DEBRIEFER (Agent 5)             | `runDebriefer({ executionReportPath, reviewerHandoffPath, cwd? })`                   |
+| `@surgical-pruning/auditor`       | CODEBASE-AUDITOR (Agent 6)      | `runAuditor({ targetPath, reviewerHandoffPath, cwd? })`                              |
+| `@surgical-pruning/researcher-v2` | RESEARCHER v2 (Agent 7)         | `runResearcherV2({ auditReportPath, researcherHandoffPath, cwd? })`                   |
 | `@surgical-pruning/cli`           | Unified CLI                     | `runCLI({ targetPath, userPrompt, dryRun, execute, cwd? })`                          |
 
 ## Shared types
@@ -26,7 +26,7 @@ Import from `@surgical-pruning/core`:
 - `ExecutionReport` — executor result (files deleted/skipped, rollback path, build verification).
 - `PROTECTED_PATHS` — readonly list of paths never deleted.
 - `CONFIDENCE_THRESHOLDS` — `{ AUTO_PRUNE: 0.95, REVIEW_REQUIRED: 0.7, MANUAL_ONLY: 0.7 }`.
-- `PRUNE_MANIFEST` schema — the contract the planner writes and the executor consumes.
+- `PruneManifest` schema — the contract the planner writes and the executor consumes.
 
 ## Executor contract
 

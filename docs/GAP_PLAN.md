@@ -1,6 +1,6 @@
 # Surgical-Pruning — Gap Plan vs Original Spec (v2.0)
 
-**Scope:** `/home/ewaldt/Documents/VS/Other/SKILLS/LittleDevil-Skills/Surgical-Pruning` (local mirror of `TeacherEvan/Surgical-Pruning`).
+**Scope:** Surgical-Pruning repository (`TeacherEvan/Surgical-Pruning`).
 **Method:** Read `packages/*/src/*.ts` + `core/src/schemas.ts` and diffed against `docs/SurgicalpruningConcept.txt`. Every gap below is evidenced by file:line.
 **Verdict:** Pipeline is wired end-to-end, but the *visual planner*, the *live research agents*, the *deep auditor*, and several *safety artifacts* are not implemented as specified.
 
