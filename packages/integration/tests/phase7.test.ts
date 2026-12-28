@@ -98,7 +98,7 @@ describe("phase7: executor safety guarantees", () => {
     );
     expect(rollbackFile).toBeDefined();
     const rollback = readFileSync(join(pruneDir, rollbackFile!), "utf8");
-    expect(rollback).toContain("git checkout HEAD -- dead-export.ts");
+    expect(rollback).toContain("git checkout HEAD -- 'dead-export.ts'");
   });
 
   it("protected file (*.pem) is excluded from deletion", async () => {

@@ -459,15 +459,8 @@ export const SCAN_WALK_SKIP = [
 export type ScanWalkSkip = typeof SCAN_WALK_SKIP;
 
 export const CONFIDENCE_THRESHOLDS = {
-  AUTO_PRUNE: 0.5,
+  AUTO_PRUNE: 0.95,
   REVIEW_REQUIRED: 0.7,
-  // Hard floor for automated deletion. Below this, the executor refuses
-  // to delete even if the manifest item is `force: true`. This is the
-  // human-in-the-loop safety boundary — automation cannot operate on
-  // findings the model has low confidence in.
-  // Docs: docs/CONFIGURATION.md (matches documented design intent).
-  // Note: AUTO_PRUNE was previously 0.95 (unreachable); lowered to 0.5 so that
-  // the planner's confidence bands (0.5 / 0.7 / 0.9) map to functional tiers.
   MANUAL_ONLY: 0.7,
 } as const;
 
