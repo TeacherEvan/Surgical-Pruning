@@ -9,7 +9,38 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execSync } from "node:child_process";
-import { runCLI } from "../src/index.js";
+import { runCLI, parseCLIArgs } from "../src/index.js";
+
+describe("cli/parseCLIArgs", () => {
+  it("skips pnpm -- separator and parses prompt and cwd flags", () => {
+    const parsed = parseCLIArgs([
+      "--",
+      "./my-project",
+      "--prompt",
+      "remove dead code",
+      "--cwd",
+      "./my-project",
+    ]);
+    expect(parsed.targetPath).toBe("./my-project");
+    expect(parsed.userPrompt).toBe("remove dead code");
+    expect(parsed.cwd).toBe("./my-project");
+    expect(parsed.help).toBe(false);
+    expect(parsed.dryRun).toBe(false);
+    expect(parsed.execute).toBe(false);
+  });
+
+  it("handles flags before the positional targetPath", () => {
+    const parsed = parseCLIArgs(["--execute", "--dry-run", "./proj"]);
+    expect(parsed.targetPath).toBe("./proj");
+    expect(parsed.execute).toBe(true);
+    expect(parsed.dryRun).toBe(true);
+  });
+
+  it("handles -- before --help", () => {
+    const parsed = parseCLIArgs(["--", "--help"]);
+    expect(parsed.help).toBe(true);
+  });
+});
 
 describe("cli/runCLI (full 7-agent pipeline)", () => {
   let dir: string;

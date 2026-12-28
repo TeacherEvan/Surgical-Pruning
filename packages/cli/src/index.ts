@@ -9,8 +9,69 @@ import { runDebriefer } from "@surgical-pruning/debriefer";
 import { runAuditor } from "@surgical-pruning/auditor";
 import { runResearcherV2 } from "@surgical-pruning/researcher-v2";
 import { mkdir } from "node:fs/promises";
-import { existsSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+
+export interface ParsedCLIArgs {
+  targetPath?: string;
+  userPrompt: string;
+  dryRun: boolean;
+  execute: boolean;
+  cwd: string;
+  help: boolean;
+}
+
+export function parseCLIArgs(
+  argv: string[],
+  defaultCwd = process.cwd(),
+): ParsedCLIArgs {
+  const result: ParsedCLIArgs = {
+    userPrompt: "",
+    dryRun: false,
+    execute: false,
+    cwd: defaultCwd,
+    help: false,
+  };
+
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === undefined || arg === "--") continue;
+    if (arg === "-h" || arg === "--help") {
+      result.help = true;
+    } else if (arg === "--dry-run") {
+      result.dryRun = true;
+    } else if (arg === "--execute") {
+      result.execute = true;
+    } else if (arg === "-p" || arg === "--prompt") {
+      const next = argv[i + 1];
+      if (next !== undefined) {
+        result.userPrompt = next;
+        i++;
+      }
+    } else if (arg === "--cwd") {
+      const next = argv[i + 1];
+      if (next !== undefined) {
+        result.cwd = next;
+        i++;
+      }
+    } else if (!arg.startsWith("-") && result.targetPath === undefined) {
+      result.targetPath = arg;
+    }
+  }
+
+  return result;
+}
+
+function isCliEntrypoint(): boolean {
+  const entry = process.argv[1];
+  if (!entry) return false;
+  try {
+    return import.meta.url === pathToFileURL(realpathSync(entry)).href;
+  } catch {
+    return import.meta.url === pathToFileURL(resolve(entry)).href;
+  }
+}
 
 export interface CLIOptions {
   targetPath: string;
@@ -272,14 +333,14 @@ export async function runCLI(options: CLIOptions): Promise<void> {
 }
 
 // CLI entry point
-if (import.meta.url === `file://${process.argv[1]}`) {
-  const args = process.argv.slice(2);
+if (isCliEntrypoint()) {
+  const parsed = parseCLIArgs(process.argv.slice(2));
 
-  if (args.length === 0 || args.includes("--help") || args.includes("-h")) {
+  if (parsed.help || (!parsed.targetPath && process.argv.slice(2).every((a) => a === "--"))) {
     console.log(`
 Surgical Pruning CLI — Multi-Agent Codebase Pruning
 
-Usage: surgical-prune <target-path> [options]
+Usage: surgical-pruning <target-path> [options]
 
 Options:
   -p, --prompt <text>     User prompt describing pruning intent
@@ -287,23 +348,17 @@ Options:
                            simulates deletions without writing them
   --execute               Run Agents 4A/4B (guardian-executor + verifier) on
                           the persisted PRUNE_MANIFEST.json. OFF by default.
+  --cwd <dir>             Override the working directory used for git operations
   -h, --help              Show this help
 
 Examples:
-  surgical-prune ./my-project --prompt "Remove dead code aggressively"
-  surgical-prune ./my-project --prompt "Clean up unused exports" --execute
+  surgical-pruning ./my-project --prompt "Remove dead code aggressively"
+  surgical-pruning ./my-project --prompt "Clean up unused exports" --execute
 `);
     process.exit(0);
   }
 
-  const targetPath = args[0];
-  const userPrompt = args.find((a) => a === "-p" || a === "--prompt")
-    ? args[args.indexOf(args.find((a) => a === "-p" || a === "--prompt")!) + 1]
-    : "";
-  const dryRun = args.includes("--dry-run");
-  const execute = args.includes("--execute");
-  const cwdArgIdx = args.indexOf("--cwd");
-  const cwd = cwdArgIdx !== -1 ? args[cwdArgIdx + 1] : process.cwd();
+  const { targetPath, userPrompt, dryRun, execute, cwd } = parsed;
 
   if (!targetPath) {
     console.error("Error: target-path is required");
